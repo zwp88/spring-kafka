@@ -38,9 +38,13 @@ import org.springframework.util.ClassUtils;
  * @author Andreas Asplund
  * @author Gary Russell
  * @author Elliot Kennedy
+ * @author Soby Chacko
  *
  * @since 2.1
+ *
+ * @deprecated since 4.0 in favor of {@link DefaultJacksonJavaTypeMapper} for Jackson 3.
  */
+@Deprecated(forRemoval = true, since = "4.0")
 public abstract class AbstractJavaTypeMapper implements BeanClassLoaderAware {
 
 	/**

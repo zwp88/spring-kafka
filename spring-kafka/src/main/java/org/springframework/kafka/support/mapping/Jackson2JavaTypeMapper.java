@@ -31,7 +31,10 @@ import org.jspecify.annotations.Nullable;
  * @author Gary Russell
  *
  * @since 2.1
+ *
+ * @deprecated since 4.0 in favor of {@link JacksonJavaTypeMapper} for Jackson 3.
  */
+@Deprecated(forRemoval = true, since = "4.0")
 public interface Jackson2JavaTypeMapper extends ClassMapper {
 
 	/**

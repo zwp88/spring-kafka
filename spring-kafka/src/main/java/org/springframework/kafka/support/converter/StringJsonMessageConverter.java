@@ -34,7 +34,11 @@ import org.springframework.messaging.Message;
  * @author Artem Bilan
  * @author Dariusz Szablinski
  * @author Vladimir Loginov
+ *
+ * @deprecated since 4.0 in favor of {@link StringJacksonJsonMessageConverter} for Jackson 3.
  */
+@Deprecated(forRemoval = true, since = "4.0")
+@SuppressWarnings("removal")
 public class StringJsonMessageConverter extends JsonMessageConverter {
 
 	public StringJsonMessageConverter() {

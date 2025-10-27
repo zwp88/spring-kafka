@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.function.Function;
 
 import org.apache.commons.logging.LogFactory;
-import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
@@ -33,9 +32,9 @@ import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.log.LogAccessor;
 import org.springframework.kafka.support.AbstractKafkaHeaderMapper;
-import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.DefaultKafkaHeaderMapper;
 import org.springframework.kafka.support.JacksonPresent;
+import org.springframework.kafka.support.JsonKafkaHeaderMapper;
 import org.springframework.kafka.support.KafkaHeaderMapper;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.support.KafkaNull;
@@ -58,6 +57,7 @@ import org.springframework.util.Assert;
  * @author Gary Russell
  * @author Dariusz Szablinski
  * @author Biju Kunjummen
+ * @author Soby Chacko
  */
 public class MessagingMessageConverter implements RecordMessageConverter {
 
@@ -89,9 +89,13 @@ public class MessagingMessageConverter implements RecordMessageConverter {
 	 * @param partitionProvider the provider.
 	 * @since 3.0.8
 	 */
+	@SuppressWarnings("removal")
 	public MessagingMessageConverter(Function<Message<?>, @Nullable Integer> partitionProvider) {
 		Assert.notNull(partitionProvider, "'partitionProvider' cannot be null");
-		if (JacksonPresent.isJackson2Present()) {
+		if (JacksonPresent.isJackson3Present()) {
+			this.headerMapper = new JsonKafkaHeaderMapper();
+		}
+		else if (JacksonPresent.isJackson2Present()) {
 			this.headerMapper = new DefaultKafkaHeaderMapper();
 		}
 		else {
@@ -150,7 +154,7 @@ public class MessagingMessageConverter implements RecordMessageConverter {
 	 * IMPORTANT: This converter's {@link #fromMessage(Message, String)} method is called
 	 * for outbound conversion to a {@link ProducerRecord} with the message payload in the
 	 * {@link ProducerRecord#value()} property.
-	 * {@link #toMessage(ConsumerRecord, Acknowledgment, Consumer, Type)} is called for
+	 * {@link #toMessage(ConsumerRecord, Object, Object, Type)} is called for
 	 * inbound conversion from {@link ConsumerRecord} with the payload being the
 	 * {@link ConsumerRecord#value()} property.
 	 * <p>
@@ -175,7 +179,7 @@ public class MessagingMessageConverter implements RecordMessageConverter {
 	}
 
 	@Override
-	public Message<?> toMessage(ConsumerRecord<?, ?> record, @Nullable Acknowledgment acknowledgment, @Nullable Consumer<?, ?> consumer,
+	public Message<?> toMessage(ConsumerRecord<?, ?> record, @Nullable Object acknowledgment, @Nullable Object consumer,
 			@Nullable Type type) {
 
 		KafkaMessageHeaders kafkaMessageHeaders = new KafkaMessageHeaders(this.generateMessageId,

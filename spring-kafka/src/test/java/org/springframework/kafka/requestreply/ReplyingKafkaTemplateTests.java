@@ -29,7 +29,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -71,12 +70,12 @@ import org.springframework.kafka.listener.ContainerProperties.AckMode;
 import org.springframework.kafka.listener.GenericMessageListenerContainer;
 import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.kafka.listener.adapter.ReplyHeadersConfigurer;
-import org.springframework.kafka.support.DefaultKafkaHeaderMapper;
+import org.springframework.kafka.support.JsonKafkaHeaderMapper;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.support.SimpleKafkaHeaderMapper;
 import org.springframework.kafka.support.TopicPartitionOffset;
 import org.springframework.kafka.support.converter.MessagingMessageConverter;
-import org.springframework.kafka.support.converter.StringJsonMessageConverter;
+import org.springframework.kafka.support.converter.StringJacksonJsonMessageConverter;
 import org.springframework.kafka.support.serializer.DeserializationException;
 import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
@@ -103,6 +102,7 @@ import static org.mockito.Mockito.verify;
  * @author Nathan Xu
  * @author Soby Chacko
  * @author Mikhail Polivakha
+ * @author Ngoc Nhan
  * @since 2.1.3
  *
  */
@@ -217,7 +217,7 @@ public class ReplyingKafkaTemplateTests {
 			assertThat(consumerRecord.value()).isEqualTo("FOO");
 			assertThat(consumerRecord.key()).isEqualTo(1);
 			Map<String, Object> receivedHeaders = new HashMap<>();
-			new DefaultKafkaHeaderMapper().toHeaders(consumerRecord.headers(), receivedHeaders);
+			new JsonKafkaHeaderMapper().toHeaders(consumerRecord.headers(), receivedHeaders);
 			assertThat(receivedHeaders).containsKey("baz");
 			assertThat(receivedHeaders).hasSize(2);
 			assertThat(this.registry.getListenerContainer(A_REQUEST).getContainerProperties().isMissingTopicsFatal())
@@ -238,7 +238,7 @@ public class ReplyingKafkaTemplateTests {
 	public void testGoodWithMessage() throws Exception {
 		ReplyingKafkaTemplate<Integer, String, String> template = createTemplate(A_REPLY);
 		try {
-			template.setMessageConverter(new StringJsonMessageConverter());
+			template.setMessageConverter(new StringJacksonJsonMessageConverter());
 			template.setDefaultReplyTimeout(Duration.ofSeconds(30));
 			RequestReplyMessageFuture<Integer, String> fut = template
 					.sendAndReceive(MessageBuilder.withPayload("foo")
@@ -526,7 +526,7 @@ public class ReplyingKafkaTemplateTests {
 			ConsumerRecord<Integer, String> consumerRecord = future.get(30, TimeUnit.SECONDS);
 			assertThat(consumerRecord.value()).isEqualTo("qUX");
 			Map<String, Object> receivedHeaders = new HashMap<>();
-			new DefaultKafkaHeaderMapper().toHeaders(consumerRecord.headers(), receivedHeaders);
+			new JsonKafkaHeaderMapper().toHeaders(consumerRecord.headers(), receivedHeaders);
 			assertThat(receivedHeaders).containsKey("qux");
 			assertThat(receivedHeaders).doesNotContainKey("baz");
 			assertThat(receivedHeaders).hasSize(2);
@@ -903,19 +903,8 @@ public class ReplyingKafkaTemplateTests {
 		CompletableFuture future = template.sendAndReceive(msg, Duration.ofMillis(10),
 				new ParameterizedTypeReference<Foo>() {
 				});
-		try {
-			future.get(10, TimeUnit.SECONDS);
-		}
-		catch (TimeoutException ex) {
-			fail("get timed out");
-		}
-		catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			fail("Interrupted");
-		}
-		catch (ExecutionException e) {
-			assertThat(System.currentTimeMillis() - t1).isLessThan(3000L);
-		}
+		assertThatExceptionOfType(ExecutionException.class).isThrownBy(() -> future.get(10, TimeUnit.SECONDS));
+		assertThat(System.currentTimeMillis() - t1).isLessThan(3000L);
 	}
 
 	@Test

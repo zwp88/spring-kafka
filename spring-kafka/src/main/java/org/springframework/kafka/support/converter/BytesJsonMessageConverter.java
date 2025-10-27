@@ -35,7 +35,10 @@ import org.springframework.messaging.Message;
  * @author Vladimir Loginov
  * @since 2.1.7
  *
+ * @deprecated since 4.0 in favor of {@link BytesJacksonJsonMessageConverter} for Jackson 3.
  */
+@Deprecated(forRemoval = true, since = "4.0")
+@SuppressWarnings("removal")
 public class BytesJsonMessageConverter extends JsonMessageConverter {
 
 	public BytesJsonMessageConverter() {

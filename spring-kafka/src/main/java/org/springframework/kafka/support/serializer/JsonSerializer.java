@@ -55,7 +55,11 @@ import org.springframework.util.StringUtils;
  * @author Elliot Kennedy
  * @author Wang Zhiyang
  * @author Omer Celik
+ *
+ * @deprecated since 4.0 in favor of {@link JacksonJsonSerializer} for Jackson 3.
  */
+@Deprecated(forRemoval = true, since = "4.0")
+@SuppressWarnings("removal")
 public class JsonSerializer<T> implements Serializer<T> {
 
 	/**

@@ -72,6 +72,7 @@ import org.springframework.util.StringUtils;
  * @author Soby Chacko
  * @author Sanghyeok An
  * @author Lokesh Alamuri
+ * @author Christian Fredriksson
  */
 public abstract class AbstractMessageListenerContainer<K, V>
 		implements GenericMessageListenerContainer<K, V>, BeanNameAware, ApplicationEventPublisherAware,
@@ -156,7 +157,7 @@ public abstract class AbstractMessageListenerContainer<K, V>
 		Assert.notNull(containerProperties, "'containerProperties' cannot be null");
 		Assert.notNull(consumerFactory, "'consumerFactory' cannot be null");
 		this.consumerFactory = (ConsumerFactory<K, V>) consumerFactory;
-		@Nullable String @Nullable [] topics = containerProperties.getTopics();
+		String @Nullable [] topics = containerProperties.getTopics();
 		if (topics != null) {
 			this.containerProperties = new ContainerProperties(topics);
 		}
@@ -166,7 +167,7 @@ public abstract class AbstractMessageListenerContainer<K, V>
 				this.containerProperties = new ContainerProperties(topicPattern);
 			}
 			else {
-				@Nullable TopicPartitionOffset @Nullable [] topicPartitions = containerProperties.getTopicPartitions();
+				TopicPartitionOffset @Nullable [] topicPartitions = containerProperties.getTopicPartitions();
 				if (topicPartitions != null) {
 					this.containerProperties = new ContainerProperties(topicPartitions);
 				}
@@ -480,7 +481,12 @@ public abstract class AbstractMessageListenerContainer<K, V>
 		this.recordInterceptor = recordInterceptor;
 	}
 
-	protected @Nullable BatchInterceptor<K, V> getBatchInterceptor() {
+	/**
+	 * Get the {@link BatchInterceptor} for modification, if configured.
+	 * @return the {@link BatchInterceptor}, or {@code null} if not configured
+	 * @since 4.0
+	 */
+	public @Nullable BatchInterceptor<K, V> getBatchInterceptor() {
 		return this.batchInterceptor;
 	}
 

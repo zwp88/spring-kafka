@@ -20,8 +20,10 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.regex.Pattern;
 
-import org.jspecify.annotations.Nullable;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.internals.ShareAcknowledgementMode;
 
+import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ApplicationEventPublisher;
@@ -49,20 +51,28 @@ import org.springframework.util.Assert;
  * @param <V> the value type
  *
  * @author Soby Chacko
+ *
  * @since 4.0
  */
 public class ShareKafkaListenerContainerFactory<K, V>
-		implements KafkaListenerContainerFactory<ShareKafkaMessageListenerContainer<K, V>>, ApplicationEventPublisherAware, ApplicationContextAware {
+		implements KafkaListenerContainerFactory<ShareKafkaMessageListenerContainer<K, V>>,
+		ApplicationEventPublisherAware, ApplicationContextAware {
 
 	private final ShareConsumerFactory<? super K, ? super V> shareConsumerFactory;
 
-	private @Nullable Boolean autoStartup;
+	private final ContainerProperties containerProperties = new ContainerProperties((Pattern) null);
 
-	private @Nullable Integer phase;
+	private boolean autoStartup = true;
 
-	private @Nullable ApplicationEventPublisher applicationEventPublisher;
+	private int phase = 0;
 
-	private @Nullable ApplicationContext applicationContext;
+	private int concurrency = 1;
+
+	@SuppressWarnings("NullAway.Init")
+	private ApplicationEventPublisher applicationEventPublisher;
+
+	@SuppressWarnings("NullAway.Init")
+	private ApplicationContext applicationContext;
 
 	/**
 	 * Construct an instance with the provided consumer factory.
@@ -81,7 +91,7 @@ public class ShareKafkaListenerContainerFactory<K, V>
 	 * Set whether containers created by this factory should auto-start.
 	 * @param autoStartup true to auto-start
 	 */
-	public void setAutoStartup(Boolean autoStartup) {
+	public void setAutoStartup(boolean autoStartup) {
 		this.autoStartup = autoStartup;
 	}
 
@@ -89,8 +99,33 @@ public class ShareKafkaListenerContainerFactory<K, V>
 	 * Set the phase in which containers created by this factory should start and stop.
 	 * @param phase the phase
 	 */
-	public void setPhase(Integer phase) {
+	public void setPhase(int phase) {
 		this.phase = phase;
+	}
+
+	/**
+	 * Set the concurrency for containers created by this factory.
+	 * <p>
+	 * This specifies the number of consumer threads to create within each container.
+	 * Each thread creates its own {@link org.apache.kafka.clients.consumer.ShareConsumer}
+	 * instance and participates in the same share group. The Kafka broker distributes
+	 * records across all consumer instances, providing record-level load balancing.
+	 * <p>
+	 * This can be overridden per listener endpoint using the {@code concurrency}
+	 * attribute on {@code @KafkaListener}.
+	 * @param concurrency the number of consumer threads (must be greater than 0)
+	 */
+	public void setConcurrency(int concurrency) {
+		this.concurrency = concurrency;
+	}
+
+	/**
+	 * Obtain the factory-level container properties - set properties as needed
+	 * and they will be copied to each listener container instance created by this factory.
+	 * @return the properties.
+	 */
+	public ContainerProperties getContainerProperties() {
+		return this.containerProperties;
 	}
 
 	@Override
@@ -124,15 +159,80 @@ public class ShareKafkaListenerContainerFactory<K, V>
 	 */
 	protected void initializeContainer(ShareKafkaMessageListenerContainer<K, V> instance, KafkaListenerEndpoint endpoint) {
 		ContainerProperties properties = instance.getContainerProperties();
-		Boolean effectiveAutoStartup = endpoint.getAutoStartup() != null ? endpoint.getAutoStartup() : this.autoStartup;
+		boolean effectiveAutoStartup = endpoint.getAutoStartup() != null ? endpoint.getAutoStartup() : this.autoStartup;
+
+		// Validate share group configuration
+		validateShareConfiguration(endpoint);
+
+		// Copy factory-level properties to container
+		BeanUtils.copyProperties(this.containerProperties, properties, "topics", "topicPartitions", "topicPattern",
+				"messageListener", "ackCount", "ackTime", "subBatchPerPartition", "kafkaConsumerProperties");
+
+		// Determine acknowledgment mode following Spring Kafka's configuration precedence patterns
+		// Check factory-level properties first, then consumer factory config
+		boolean explicitAck = determineExplicitAcknowledgment(properties);
+		properties.setExplicitShareAcknowledgment(explicitAck);
+
+		// Set concurrency - endpoint setting takes precedence over factory setting
+		Integer conc = endpoint.getConcurrency();
+		if (conc != null) {
+			instance.setConcurrency(conc);
+		}
+		else {
+			instance.setConcurrency(this.concurrency);
+		}
+
+		instance.setAutoStartup(effectiveAutoStartup);
+		instance.setPhase(this.phase);
+		instance.setApplicationContext(this.applicationContext);
+		instance.setApplicationEventPublisher(this.applicationEventPublisher);
+
 		JavaUtils.INSTANCE
-				.acceptIfNotNull(effectiveAutoStartup, instance::setAutoStartup)
-				.acceptIfNotNull(this.phase, instance::setPhase)
-				.acceptIfNotNull(this.applicationContext, instance::setApplicationContext)
-				.acceptIfNotNull(this.applicationEventPublisher, instance::setApplicationEventPublisher)
 				.acceptIfNotNull(endpoint.getGroupId(), properties::setGroupId)
-				.acceptIfNotNull(endpoint.getClientIdPrefix(), properties::setClientId)
-				.acceptIfNotNull(endpoint.getConsumerProperties(), properties::setKafkaConsumerProperties);
+				.acceptIfNotNull(endpoint.getClientIdPrefix(), properties::setClientId);
+	}
+
+	/**
+	 * Determine whether explicit acknowledgment is required following Spring Kafka's configuration precedence patterns.
+	 * <p>
+	 * Configuration precedence (highest to lowest):
+	 * <ol>
+	 * <li>Container Properties: {@code containerProperties.isExplicitShareAcknowledgment()} (if explicitly set via factory-level properties)</li>
+	 * <li>Consumer Config: {@code ConsumerConfig.SHARE_ACKNOWLEDGEMENT_MODE_CONFIG}</li>
+	 * <li>Default: {@code false} (implicit acknowledgment)</li>
+	 * </ol>
+	 * @param containerProperties the container properties to check
+	 * @return true if explicit acknowledgment is required, false for implicit
+	 * @throws IllegalArgumentException if an invalid acknowledgment mode is configured
+	 */
+	private boolean determineExplicitAcknowledgment(ContainerProperties containerProperties) {
+		// Check factory-level properties first
+		// If explicitly set to true (non-default), use it with highest precedence
+		if (this.containerProperties.isExplicitShareAcknowledgment()) {
+			return true;
+		}
+
+		// Check Kafka client configuration as fallback
+		Object clientAckMode = this.shareConsumerFactory.getConfigurationProperties()
+				.get(ConsumerConfig.SHARE_ACKNOWLEDGEMENT_MODE_CONFIG);
+
+		if (clientAckMode != null) {
+			ShareAcknowledgementMode mode = ShareAcknowledgementMode.fromString(clientAckMode.toString());
+			return mode == ShareAcknowledgementMode.EXPLICIT;
+		}
+
+		// Default to implicit acknowledgment (false)
+		return false;
+	}
+
+	private static void validateShareConfiguration(KafkaListenerEndpoint endpoint) {
+		// Validate that batch listeners aren't used with share consumers
+		if (Boolean.TRUE.equals(endpoint.getBatchListener())) {
+			throw new IllegalArgumentException(
+					"Batch listeners are not supported with share consumers. " +
+							"Share groups operate at the record level.");
+		}
+
 	}
 
 	@Override

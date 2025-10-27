@@ -26,7 +26,9 @@ import org.jspecify.annotations.Nullable;
  * @author Gary Russell
  * @since 2.5.3
  *
+ * @deprecated since 4.0 in favor of {@link JacksonJsonTypeResolver} for Jackson 3.
  */
+@Deprecated(forRemoval = true, since = "4.0")
 @FunctionalInterface
 public interface JsonTypeResolver {
 

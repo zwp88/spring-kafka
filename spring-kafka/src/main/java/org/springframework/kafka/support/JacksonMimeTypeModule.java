@@ -31,7 +31,10 @@ import org.springframework.util.MimeType;
  * @author Artem Bilan
  *
  * @since 2.3
+ *
+ * @deprecated since 4.0 in favor of {@link MimeTypeJacksonModule}.
  */
+@Deprecated(forRemoval = true, since = "4.0")
 public final class JacksonMimeTypeModule extends SimpleModule {
 
 	private static final long serialVersionUID = 1L;

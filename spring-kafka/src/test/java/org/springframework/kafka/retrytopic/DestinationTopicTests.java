@@ -22,16 +22,16 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BiPredicate;
 
-import org.springframework.classify.BinaryExceptionClassifier;
-import org.springframework.classify.BinaryExceptionClassifierBuilder;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaOperations;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.ExceptionMatcher;
 import org.springframework.kafka.support.serializer.DeserializationException;
 
 /**
  * @author Tomaz Fernandes
  * @author Adrian Chlebosz
+ * @author Hyunggeol Lee
  * @since 2.7
  */
 public class DestinationTopicTests {
@@ -144,6 +144,33 @@ public class DestinationTopicTests {
 	protected DestinationTopic.Properties dltTopicProps5 =
 			new DestinationTopic.Properties(0, dltSuffix, DestinationTopic.Type.DLT, 4, 1,
 					DltStrategy.ALWAYS_RETRY_ON_ERROR, kafkaOperations2, (a, e) -> false, timeout, null, Collections.emptySet());
+
+	protected DestinationTopic.Properties mainTopicProps6 =
+			new DestinationTopic.Properties(0, "", DestinationTopic.Type.MAIN, 4, 1,
+					DltStrategy.ALWAYS_RETRY_ON_ERROR, kafkaOperations2, getShouldRetryOn(), timeout);
+
+	protected DestinationTopic.Properties reusableRetryTopicProps6 =
+			new DestinationTopic.Properties(1000, retrySuffix, DestinationTopic.Type.REUSABLE_RETRY_TOPIC, 4, 1,
+					DltStrategy.ALWAYS_RETRY_ON_ERROR, kafkaOperations2, getShouldRetryOn(), timeout);
+
+	protected DestinationTopic.Properties customDltTopicProps6 =
+			new DestinationTopic.Properties(0, "-custom" + dltSuffix, DestinationTopic.Type.DLT, 4, 1,
+					DltStrategy.ALWAYS_RETRY_ON_ERROR, kafkaOperations2, (a, e) -> false, timeout, null,
+					Set.of(IllegalStateException.class));
+
+	protected DestinationTopic.Properties validationDltTopicProps6 =
+			new DestinationTopic.Properties(0, "-validation" + dltSuffix, DestinationTopic.Type.DLT, 4, 1,
+					DltStrategy.ALWAYS_RETRY_ON_ERROR, kafkaOperations2, (a, e) -> false, timeout, null,
+					Set.of(IllegalArgumentException.class));
+
+	protected DestinationTopic.Properties dltTopicProps6 =
+			new DestinationTopic.Properties(0, dltSuffix, DestinationTopic.Type.DLT, 4, 1,
+					DltStrategy.ALWAYS_RETRY_ON_ERROR, kafkaOperations2, (a, e) -> false, timeout, null,
+					Collections.emptySet());
+
+	protected DestinationTopic.Properties invalidRetryProps6 =
+			new DestinationTopic.Properties(2000, retrySuffix + "-2000", DestinationTopic.Type.RETRY, 4, 1,
+					DltStrategy.ALWAYS_RETRY_ON_ERROR, kafkaOperations2, getShouldRetryOn(), timeout);
 
 	// Holders
 
@@ -286,20 +313,50 @@ public class DestinationTopicTests {
 	protected List<DestinationTopic> allFifthDestinationTopics = Arrays
 			.asList(mainDestinationTopic5, reusableRetryDestinationTopic5, dltDestinationTopic5);
 
-	// Classifiers
+	protected final static String SIXTH_TOPIC = "sixthTopic";
 
-	private final BinaryExceptionClassifier allowListClassifier = new BinaryExceptionClassifierBuilder()
-			.retryOn(IllegalArgumentException.class).build();
+	protected DestinationTopic mainDestinationTopic6 =
+			new DestinationTopic(SIXTH_TOPIC + mainTopicProps6.suffix(), mainTopicProps6);
 
-	private final BinaryExceptionClassifier denyListClassifier = new BinaryExceptionClassifierBuilder()
-			.notRetryOn(IllegalArgumentException.class).build();
+	protected DestinationTopic reusableRetryDestinationTopic6 =
+			new DestinationTopic(SIXTH_TOPIC + reusableRetryTopicProps6.suffix(), reusableRetryTopicProps6);
+
+	protected DestinationTopic customDltDestinationTopic6 =
+			new DestinationTopic(SIXTH_TOPIC + customDltTopicProps6.suffix(), customDltTopicProps6);
+
+	protected DestinationTopic validationDltDestinationTopic6 =
+			new DestinationTopic(SIXTH_TOPIC + validationDltTopicProps6.suffix(), validationDltTopicProps6);
+
+	protected DestinationTopic dltDestinationTopic6 =
+			new DestinationTopic(SIXTH_TOPIC + dltTopicProps6.suffix(), dltTopicProps6);
+
+	protected DestinationTopic invalidRetryDestinationTopic6 =
+			new DestinationTopic(SIXTH_TOPIC + invalidRetryProps6.suffix(), invalidRetryProps6);
+
+	protected DestinationTopic noOpsDestinationTopic6 =
+			new DestinationTopic(dltDestinationTopic6.getDestinationName() + "-noOps",
+					new DestinationTopic.Properties(dltTopicProps6, "-noOps", DestinationTopic.Type.NO_OPS));
+
+	protected List<DestinationTopic> allSixthDestinationTopics = Arrays.asList(
+			mainDestinationTopic6,
+			reusableRetryDestinationTopic6,
+			customDltDestinationTopic6,
+			validationDltDestinationTopic6,
+			dltDestinationTopic6
+	);
+
+	// Exception matchers
+
+	private final ExceptionMatcher allowListExceptionMatcher = ExceptionMatcher.forAllowList().add(IllegalArgumentException.class).build();
+
+	private final ExceptionMatcher denyListExceptionMatcher = ExceptionMatcher.forDenyList().add(IllegalArgumentException.class).build();
 
 	private BiPredicate<Integer, Throwable> getShouldRetryOn() {
-		return (a, e) -> a < maxAttempts && allowListClassifier.classify(e);
+		return (a, e) -> a < maxAttempts && allowListExceptionMatcher.match(e);
 	}
 
 	private BiPredicate<Integer, Throwable> getShouldRetryOnDenyList() {
-		return (a, e) -> a < maxAttempts && denyListClassifier.classify(e);
+		return (a, e) -> a < maxAttempts && denyListExceptionMatcher.match(e);
 	}
 
 	class PropsHolder {

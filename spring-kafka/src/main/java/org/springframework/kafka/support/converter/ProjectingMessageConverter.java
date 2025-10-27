@@ -46,7 +46,11 @@ import org.springframework.util.Assert;
  * @author Gary Russell
  *
  * @since 2.1.1
+ *
+ * @deprecated since 4.0 in favor of {@link JacksonProjectingMessageConverter} for Jackson 3.
  */
+@Deprecated(forRemoval = true, since = "4.0")
+@SuppressWarnings("removal")
 public class ProjectingMessageConverter extends MessagingMessageConverter {
 
 	private final ProjectionFactory projectionFactory;
